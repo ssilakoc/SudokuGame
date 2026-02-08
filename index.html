@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sudoku - 50 Seviye</title>
+    <style>
+      :root {
+        --bg-color: #f8f9fa;
+        --tile-bg: #ffffff;
+        --border-dark: #2c3e50;
+        --accent: #3498db;
+        --fixed-text: #2c3e50;
+      }
+
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background-color: var(--bg-color);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin: 0;
+        padding: 20px;
+      }
+
+      .header {
+        text-align: center;
+        margin-bottom: 20px;
+      }
+
+      .progress-container {
+        width: 405px;
+        margin-bottom: 10px;
+      }
+      .progress-bar {
+        width: 100%;
+        height: 8px;
+        background: #ddd;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      #progress-fill {
+        height: 100%;
+        width: 0%;
+        background: var(--accent);
+        transition: width 0.4s ease;
+      }
+
+      #sudoku-board {
+        display: grid;
+        grid-template-columns: repeat(9, 45px);
+        grid-template-rows: repeat(9, 45px);
+        border: 3px solid var(--border-dark);
+        background-color: var(--border-dark);
+        gap: 1px;
+      }
+
+      .tile {
+        width: 45px;
+        height: 45px;
+        background-color: var(--tile-bg);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-size: 1.25rem;
+        font-weight: bold;
+        cursor: pointer;
+        outline: none;
+        transition: background 0.2s;
+      }
+
+      .tile:nth-child(3n) {
+        border-right: 3px solid var(--border-dark);
+      }
+      .tile:nth-child(9n) {
+        border-right: none;
+      }
+      .tile:nth-child(n + 19):nth-child(-n + 27),
+      .tile:nth-child(n + 46):nth-child(-n + 54) {
+        border-bottom: 3px solid var(--border-dark);
+      }
+
+      .tile[contenteditable="true"] {
+        color: var(--accent);
+      }
+      .tile:focus {
+        background-color: #e8f4fd !important;
+      }
+      .fixed {
+        background-color: #f1f3f5;
+        color: var(--fixed-text);
+        cursor: default;
+      }
+
+      .controls {
+        margin-top: 25px;
+        display: flex;
+        gap: 12px;
+      }
+      button {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 6px;
+        background: var(--border-dark);
+        color: white;
+        cursor: pointer;
+        font-weight: 600;
+        transition: 0.2s;
+      }
+      button:hover {
+        transform: translateY(-2px);
+        opacity: 0.9;
+      }
+      button.secondary {
+        background: #7f8c8d;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Sudoku Seviye <span id="level-num">1</span></h1>
+      <div class="progress-container">
+        <div class="progress-bar"><div id="progress-fill"></div></div>
+      </div>
+    </div>
+
+    <div id="sudoku-board"></div>
+
+    <div class="controls">
+      <button onclick="checkWin()">Kontrol Et</button>
+      <button class="secondary" onclick="solveCurrent()">Çözümü Göster</button>
+      <button class="secondary" onclick="loadLevel(currentLevel)">
+        Sıfırla
+      </button>
+    </div>
+
+    <script>
+      let currentLevel = 1;
+      let currentAnswer = [];
+      const boardElement = document.getElementById("sudoku-board");
+
+      const baseGrid = [
+        [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [4, 5, 6, 7, 8, 9, 1, 2, 3],
+        [7, 8, 9, 1, 2, 3, 4, 5, 6],
+        [2, 3, 1, 5, 6, 4, 8, 9, 7],
+        [5, 6, 4, 8, 9, 7, 2, 3, 1],
+        [8, 9, 7, 2, 3, 1, 5, 6, 4],
+        [3, 1, 2, 6, 4, 5, 9, 7, 8],
+        [6, 4, 5, 9, 7, 8, 3, 1, 2],
+        [9, 7, 8, 3, 1, 2, 6, 4, 5],
+      ];
+
+      function updateBackground(level) {
+        const hue = (level * 15) % 360;
+        const softColor = `hsl(${hue}, 35%, 94%)`;
+        document.body.style.backgroundColor = softColor;
+        document.body.style.transition = "background-color 1.5s ease";
+      }
+
+      function loadLevel(level) {
+        updateBackground(level);
+        document.getElementById("level-num").innerText = level;
+        document.getElementById("progress-fill").style.width =
+          (level / 50) * 100 + "%";
+
+        let fullGrid = shuffleGrid(baseGrid);
+        currentAnswer = JSON.parse(JSON.stringify(fullGrid));
+
+        let cellsToRemove = 48 + Math.floor((level / 50) * 17);
+        let playableGrid = hideCells(fullGrid, cellsToRemove);
+
+        renderBoard(playableGrid);
+      }
+
+      function shuffleGrid(grid) {
+        let newGrid = JSON.parse(JSON.stringify(grid));
+        let nums = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            newGrid[r][c] = nums[newGrid[r][c] - 1];
+          }
+        }
+
+        for (let i = 0; i < 9; i += 3) {
+          if (Math.random() > 0.5) {
+            let r1 = i + Math.floor(Math.random() * 3);
+            let r2 = i + Math.floor(Math.random() * 3);
+            [newGrid[r1], newGrid[r2]] = [newGrid[r2], newGrid[r1]];
+          }
+        }
+        return newGrid;
+      }
+
+      function hideCells(grid, count) {
+        let result = JSON.parse(JSON.stringify(grid));
+        let hidden = 0;
+        while (hidden < count) {
+          let r = Math.floor(Math.random() * 9);
+          let c = Math.floor(Math.random() * 9);
+          if (result[r][c] !== 0) {
+            result[r][c] = 0;
+            hidden++;
+          }
+        }
+        return result;
+      }
+
+      function renderBoard(grid) {
+        boardElement.innerHTML = "";
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            let tile = document.createElement("div");
+            tile.classList.add("tile");
+            if (grid[r][c] !== 0) {
+              tile.innerText = grid[r][c];
+              tile.classList.add("fixed");
+            } else {
+              tile.contentEditable = true;
+              tile.oninput = (e) => {
+                let val = e.target.innerText;
+                if (!/^[1-9]$/.test(val)) e.target.innerText = "";
+                if (val.length > 1) e.target.innerText = val.slice(-1);
+                e.target.style.backgroundColor = "white";
+              };
+            }
+            boardElement.appendChild(tile);
+          }
+        }
+      }
+
+      function checkWin() {
+        const tiles = document.querySelectorAll(".tile");
+        let flatAnswer = currentAnswer.flat();
+        let isWin = true;
+        let isComplete = true;
+
+        tiles.forEach((tile, i) => {
+          let val = tile.innerText;
+          if (val === "") {
+            isComplete = false;
+          } else if (val != flatAnswer[i]) {
+            isWin = false;
+            tile.style.backgroundColor = "#ffcfcf";
+          } else {
+            tile.style.backgroundColor = "white";
+          }
+        });
+
+        if (isComplete && isWin) {
+          alert("Tebrikler!");
+          if (currentLevel < 50) {
+            currentLevel++;
+            loadLevel(currentLevel);
+          }
+        } else if (!isComplete) {
+          alert("Boş hücreler var!");
+        } else {
+          alert("Hatalar var!");
+        }
+      }
+
+      function solveCurrent() {
+        const tiles = document.querySelectorAll(".tile");
+        let flatAnswer = currentAnswer.flat();
+        tiles.forEach((t, i) => {
+          t.innerText = flatAnswer[i];
+          t.style.backgroundColor = "white";
+        });
+      }
+
+      loadLevel(currentLevel);
+    </script>
+  </body>
+</html>
